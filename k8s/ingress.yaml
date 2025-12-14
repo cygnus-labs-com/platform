@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: client-portal-ingress
+  namespace: default
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"  # Optional: for automatic SSL
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: portal.yourdomain.com  # Replace with your domain
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: client-portal-service
+            port:
+              number: 80
+  tls:
+  - hosts:
+    - portal.yourdomain.com  # Replace with your domain
+    secretName: client-portal-tls

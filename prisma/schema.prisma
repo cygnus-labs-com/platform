@@ -1,0 +1,220 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  CLIENT
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING
+  SIGNED
+  REJECTED
+}
+
+enum ChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Users and Authentication
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  username  String   @unique
+  password  String   // bcrypt hashed
+  role      UserRole @default(CLIENT)
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  repositories       Repository[]
+  documents          Document[]
+  documentComments   DocumentComment[]
+  contracts          Contract[]
+  contractComments   ContractComment[]
+  contractSignatures ContractSignature[]
+  changeRequests     ContractChangeRequest[]
+  timeEntries        TimeEntry[]
+
+  @@map("users")
+}
+
+// Documentation Management
+model Repository {
+  id              String   @id @default(cuid())
+  name            String
+  gitUrl          String   // SSH or HTTPS URL
+  branch          String   @default("main")
+  sshPrivateKey   String?  @db.Text // Encrypted SSH private key
+  lastSyncedAt    DateTime?
+  lastSyncCommit  String?  // Last synced commit hash
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  clientId String
+  client   User   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  documents Document[]
+
+  @@map("repositories")
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  title       String
+  filePath    String   // Path in the repository
+  content     String   @db.Text
+  commitHash  String   // Git commit hash when last synced
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  clientId String
+  client   User   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  comments DocumentComment[]
+
+  @@map("documents")
+}
+
+model DocumentComment {
+  id          String   @id @default(cuid())
+  content     String   @db.Text
+  lineNumber  Int?     // Optional: reference specific line in document
+  section     String?  // Optional: reference specific section
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@map("document_comments")
+}
+
+// Contract Management
+model Contract {
+  id          String         @id @default(cuid())
+  title       String
+  content     String         @db.Text
+  status      ContractStatus @default(DRAFT)
+  version     Int            @default(1)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  // Relations
+  clientId String
+  client   User   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  versions       ContractVersion[]
+  comments       ContractComment[]
+  signatures     ContractSignature[]
+  changeRequests ContractChangeRequest[]
+
+  @@map("contracts")
+}
+
+model ContractVersion {
+  id        String   @id @default(cuid())
+  version   Int
+  content   String   @db.Text
+  changes   String?  @db.Text // Description of changes
+  createdAt DateTime @default(now())
+
+  // Relations
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@map("contract_versions")
+}
+
+model ContractComment {
+  id          String   @id @default(cuid())
+  content     String   @db.Text
+  lineNumber  Int?     // Optional: reference specific line in contract
+  section     String?  // Optional: reference specific section
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@map("contract_comments")
+}
+
+model ContractSignature {
+  id          String   @id @default(cuid())
+  signedAt    DateTime @default(now())
+  ipAddress   String?
+  userAgent   String?
+  accepted    Boolean  @default(true)
+
+  // Relations
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  signerId String
+  signer   User   @relation(fields: [signerId], references: [id], onDelete: Cascade)
+
+  @@map("contract_signatures")
+}
+
+model ContractChangeRequest {
+  id              String              @id @default(cuid())
+  section         String              // Which section needs change
+  requestedChange String              @db.Text
+  reason          String              @db.Text
+  status          ChangeRequestStatus @default(PENDING)
+  adminResponse   String?             @db.Text
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  // Relations
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  requesterId String
+  requester   User   @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@map("contract_change_requests")
+}
+
+// Time Tracking
+model TimeEntry {
+  id          String   @id @default(cuid())
+  date        DateTime
+  hours       Float
+  description String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  clientId String
+  client   User   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("time_entries")
+}

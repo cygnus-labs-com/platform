@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client-portal
+  namespace: default
+  labels:
+    app: client-portal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: client-portal
+  template:
+    metadata:
+      labels:
+        app: client-portal
+    spec:
+      containers:
+      - name: client-portal
+        image: client-portal:latest  # Replace with your image registry
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: PORT
+          value: "3000"
+        - name: HOSTNAME
+          value: "0.0.0.0"
+        envFrom:
+        - configMapRef:
+            name: client-portal-config
+        - secretRef:
+            name: client-portal-secrets
+        volumeMounts:
+        - name: repos-storage
+          mountPath: /data/repos
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /api/auth/me
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /api/auth/me
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: repos-storage
+        persistentVolumeClaim:
+          claimName: client-portal-repos-pvc
